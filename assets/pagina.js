@@ -204,45 +204,80 @@ function etiquetas(t) {
 const pastilha = ([i, texto, tipo]) => { const e = no('span', 'etiqueta', icone(i), no('span', '', texto)); e.dataset.t = tipo; return e; };
 const MESES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const HORA_ESCRITA = { uma: 1, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12 };
+const MINUTO = { meia: 30, cinco: 5, dez: 10, quinze: 15, vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50 }, minutos = (s) => String(dobrar(s).split(' e ').reduce((n, x) => n + (MINUTO[x] ?? Number(x)), 0)).padStart(2, '0');
 const NOMES = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'], qual = (s) => NOMES.findIndex((n) => dobrar(n).slice(0, 3) === dobrar(s).slice(0, 3));
 const todo = (s) => { const n = NOMES[qual(s)]; return (n.endsWith('o') ? 'todo ' : 'toda ') + n; };
-const NUMERADAS = '(?! (?:via|chamada|op[çc]|edi[çc]|s[ée]rie|parcela|vez|fase|etapa|aula|parte|prova|tentativa|dose))';
-const mesQueVem = (_, d) => { const h = new Date(); return `dia ${d}/${new Date(h.getFullYear(), h.getMonth() + 1, 1).getMonth() + 1}`; };
+const NUMERADAS = '(?! (?:via|chamada|op[çc]|edi[çc]|s[ée]rie|parcela|vez|fase|etapa|aula|parte|prova|tentativa|dose|de final))';
+const NUMERO = 'uma|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze', CURTO = 'seg|ter|qua|qui|sex|s[áa]b|dom', HORA = `(?:(?:[àa]s |das )?\\d{1,2}(?:h|:\\d| h)|(?:[àa]s|das|à) (?:\\d|${NUMERO})|(?:ao )?meio[- ]dia)`;
+const mesQueVem = (tudo, d) => { const h = new Date(), x = new Date(h.getFullYear(), h.getMonth() + 1, d); return x.getDate() === Number(d) ? `dia ${d}/${x.getMonth() + 1}` : tudo; };
 const semanaQueVem = (_, s) => { const h = new Date(), d = somarDias(h, 7 - ((h.getDay() + 6) % 7) + ((qual(s) + 6) % 7)); return `dia ${d.getDate()}/${d.getMonth() + 1}`; };
+const emNumero = (_, d, m, a) => `${Number(d) || 1}/${MESES.findIndex((x) => x.startsWith(dobrar(m))) + 1}${a ? '/' + a : ''}`;
+const DURACAO = /dorm|sono|trabalh|estud|jejum|descans|cochil|dura|curso|carga|bateria|maratona|garantia|viagem/iu, horaMarcada = (t, h, _, inteira) => (DURACAO.test(inteira) ? t : `às ${h}h`);
 const TROCAS = [
-    [/(?<![\p{L}\p{N}/])(?<!\d (?:a|ao|e|at[ée]) )(\d{1,2}|primeiro)[ºo°]? de (janeiro|fevereiro|mar[çc]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?: de (\d{4}))?(?!\p{L})/giu, (_, d, m, a) => `${Number(d) || 1}/${MESES.indexOf(dobrar(m)) + 1}${a ? '/' + a : ''}`],
+    [new RegExp(`(?<!\\p{L})[áÁ](?=s (?:\\d|(?:${NUMERO}|(?:segunda|ter[çc]a|quarta|quinta|sexta)s)(?!\\p{L}))| (?:noite(?!\\p{L})|1(?:h|:\\d| da )|uma (?:hora|da|e) ))`, 'gu'), (a) => (a === 'Á' ? 'À' : 'à')],
+    [/(?<!\p{L})hj(?!\p{L})/iu, () => 'hoje'], [/(?<!\p{L})(?:amnh[ãa]?|amanh[âáà])(?!\p{L})/iu, () => 'amanhã'],
+    [/(?<![\p{L}\p{N}/])(?<!\d (?:a|ao|e|at[ée]) )(?<!(?<!\p{L})(?:rua|r\.?|avenida|av\.?|alameda|pra[çc]a|travessa|largo|na|da|pela) )(?!(?<=hospital )9 de julho)(?:em )?(\d{1,2}|primeiro)[ºo°]? (?:de )?(janeiro|fevereiro|mar[çc]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?: de (\d{4}))?(?!\p{L})/giu, emNumero],
+    [/(?<![\p{L}\p{N}/])(?<!\d (?:a|ao|e|at[ée]) )(\d{1,2})[ºo°]? (?:de |(?<=(?<!\p{L})dia \d{1,2} )|(?=\p{L}{3}\.?,? (?:[àa]s )?\d{1,2}(?:h|:)))(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)(?!\p{L})\.?(?: de (\d{4}))?/giu, emNumero],
+    [/(?<!\p{L})(dia \d{1,2}) do (?:m[êe]s )?(0?[1-9]|1[0-2])(?![\p{L}\p{N}/:]| (?:(?:bi|tri|se)mestre|andar|bloco|turno|per[íi]odo|ano|m[óo]dulo|turma)(?!\p{L}))/iu, (_, d, m) => d + '/' + Number(m)],
     [/(?<!\p{L})(dia) (?:primeiro|1[ºo°])(?![\p{L}\p{N}])/giu, (_, dia) => dia + ' 1'],
     [/(?<![\p{N}/])(\d{1,2}\/\d{1,2})\/(\d{2})(?![\p{N}/])/gu, (_, d, a) => d + '/20' + a],
-    [/(?<!\p{L})dia (\d{1,2}) (?:do |no )?(?:m[êe]s que vem|pr[óo]ximo m[êe]s)(?!\p{L})/iu, mesQueVem],
-    [/(?<!\p{L})(?:no )?(?:m[êe]s que vem|pr[óo]ximo m[êe]s),? (?:no )?dia (\d{1,2})(?![\p{L}\p{N}/])/iu, mesQueVem],
-    [/(?<!\p{L})(t)od(?:o dia|os os dias) ([12]?\d|3[01])(?: d[eo] (?:cada )?m[êe]s)?(?=$|[,.;]| (?:[àa]s? |ao |pel[ao]s? |para |pra |n[ao] |com |at[ée] |#))/iu, (_, t, d) => `${t}odo mês dia ${d}`],
+    [/(?<!\p{L})dia (\d{1,2}) (?:do |no )?(?:m[êe]s (?:que|q) vem|pr[óo]ximo m[êe]s)(?!\p{L})/iu, mesQueVem],
+    [/(?<!\p{L})(?:no )?(?:m[êe]s (?:que|q) vem|pr[óo]ximo m[êe]s),? (?:no )?dia (\d{1,2})(?![\p{L}\p{N}/])/iu, mesQueVem],
+    [/(?<!\p{L})(t)od(?:o dia|os os dias) ([12]?\d|3[01])(?: d[eo] (?:cada )?m[êe]s)?(?=$|[,.;]| (?:(?:à|às|as|a(?! \d)) |os? |ao |pel[ao]s? |para |pra |pro |n[ao] |com |sem |at[ée] |das |é |#|R\$|\d{1,2}(?:h|:\d)|(?:pagar|receber|depositar|transferir|cobrar|enviar|mandar|emitir|entregar|fechar|fazer|lan[çc]ar|conferir|declarar|recolher|quitar|renovar|revisar|trocar|comprar|atualizar|separar|limpar|ligar|vence|vencer|aluguel|fatura|cart[ãa]o|conta|boleto|condom[íi]nio|mensalidade|presta[çc][ãa]o|parcela|financiamento|empr[ée]stimo|cons[óo]rcio|seguro|plano|internet|luz|escola|faculdade|sal[áa]rio|pagamento|vencimento|cobran[çc]a|mesada|diarista|imposto|INSS|FGTS|reuni[ãa]o|missa|culto|consulta|dentista|visita|relat[óo]rio|fechamento|balan[çc]o|faxina|entrega|feira|anivers[áa]rio)(?!\p{L})))/iu, (_, t, d) => `${t}odo mês dia ${d}`],
     [/(?<!\p{L})dia (\d{1,2}) de (?:todo|cada) (?:o )?m[êe]s(?!\p{L})/iu, (_, d) => `todo mês dia ${d}`],
+    [/(?<!\p{L})(t)odo dia [úu]til(?!\p{L})/iu, (_, t) => t + 'odos os dias úteis'],
+    [/(?<!\p{L})(t)od(?:a|as as) (manh[ãa]|tarde|noite)s?(?!\p{L}| d[aeo])/iu, (x, t, p, _, inteira) => (SOBRA.test(inteira) ? x : `${t}odo dia ${/^m/i.test(p) ? 'de' : 'à'} ${p}`)],
+    [new RegExp(`(?<!\\p{L})(?:d[ea] )?(?:seg(?:unda)?|2[ªa°º])(?:[- ]feira)? (?:a|à|á|at[ée]) (?:sex(?:ta)?|6[ªa°º])(?:[- ]feira)?(?!\\p{L})${NUMERADAS}`, 'iu'), () => 'de segunda a sexta'],
     [/(?<![\p{L}\p{N}])([2-6])[ªaº°]? ?-? ?feira(?!\p{L})/giu, (_, n) => NOMES[n - 1]],
-    [/(?<!\p{L})(seg|ter|qua|qui|sex|s[áa]b|dom)(?!\p{L})\.?(?=,? (?:[àa]s )?\d{1,2}(?:h|:\d)|(?:,| e) (?:seg|ter|qua|qui|sex|s[áa]b|dom)(?!\p{L}))/giu, (_, d) => NOMES[qual(d)]],
+    [new RegExp(`(?<![\\p{L}\\p{N}])([2-6])ª(?=(?:(?:,| e|/) ?[2-6]ª)*,? ${HORA})`, 'giu'), (_, n) => NOMES[n - 1]],
+    [new RegExp(`(?<![\\p{L}\\p{N}])([2-6])a(?: e |/|, )([2-6])a(?=,? ${HORA})`, 'giu'), (_, a, b) => NOMES[a - 1] + ' e ' + NOMES[b - 1]],
+    [new RegExp(`(?<=(?<!\\p{L})(?:${CURTO})\\p{L}{0,4})/(?=(?:${CURTO})\\p{L}{0,4}(?!\\p{L}))`, 'giu'), () => ' e '],
+    [new RegExp(`(?<!\\p{L})(?:(seg|qua|qui|sex|s[áa]b|dom)(?!\\p{L})\\.?(?=,? (?:${HORA}|(?:que|q) vem)|(?:,| e)? (?:${CURTO})(?!\\p{L}))|(?<!(?<![\\p{L}\\p{N}])(?:para|pra|vou|vai|vamos|quero|quer|preciso|precisa|devo|deve|posso|pode|sem|de|a|que) )(ter)(?!\\p{L})\\.?(?=,? (?:[àa]s|à) (?:\\d|(?:${NUMERO})(?!\\p{L}))|,? (?:ao )?meio[- ]dia(?!\\p{L}| de )|,? \\d{1,2}(?:h|:\\d)(?!\\d* (?:de|por|livres?) )|(?:,| e) (?:${CURTO})(?!\\p{L})| (?:qua|qui|sex|s[áa]b)(?!\\p{L}))|(?<=(?<!\\p{L})(?:${CURTO})(?:,| e) |(?<!\\p{L})(?:seg|qua|qui|sex|s[áa]b) )(${CURTO})(?!\\p{L})|(?<=(?<!\\p{L})ter )(qua|qui|sex|s[áa]b)(?!\\p{L}))`, 'giu'), (_, a, b, c, d) => NOMES[qual(a ?? b ?? c ?? d)]],
     [new RegExp('(?<!\\p{L})(?:tod[ao]s [ao]s |às |aos |n[ao]s |as (?=\\p{L}+s(?:[- ]feiras)?(?:$|,| e | [àa]s | \\d)))(segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo)s(?:[- ]feiras)?(?!\\p{L})' + NUMERADAS, 'giu'), (_, d) => todo(d)],
-    [new RegExp(`(?<!\\p{L})(?:n[ao] )?(${SEMANA}) (?:d|n)a (?:semana que vem|pr[óo]xima semana)(?!\\p{L})`, 'iu'), semanaQueVem],
-    [new RegExp(`(?<!\\p{L})(?:na )?(?:semana que vem|pr[óo]xima semana),? (?:n[ao] )?(${SEMANA})(?!\\p{L})`, 'iu'), semanaQueVem],
-    [new RegExp(`(?<=(?<!\\p{L})(?:${SEMANA})) que vem(?!\\p{L})`, 'iu'), () => ''],
+    [new RegExp(`(?<!\\p{L})(segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado)s(?:[- ]feiras)?(?=,? ${HORA})`, 'giu'), (_, d) => todo(d)],
+    [new RegExp(`(?<!\\p{L})(?:n[ao] )?(${SEMANA}) (?:d|n)a (?:semana (?:que|q) vem|pr[óo]xima semana)(?!\\p{L})`, 'iu'), semanaQueVem],
+    [new RegExp(`(?<!\\p{L})(?:na )?(?:semana (?:que|q) vem|pr[óo]xima semana),? (?:n[ao] )?(${SEMANA})(?!\\p{L})`, 'iu'), semanaQueVem],
+    [new RegExp(`(?<=(?<!\\p{L})(?:${SEMANA})) (?:que|q) vem(?!\\p{L})`, 'iu'), () => ''],
     [new RegExp(`(?<!\\p{L})(at[ée]) (?:[ao] )?(?:pr[óo]xim[ao] )?(?=(?:dia \\d|\\d{1,2}/\\d|(?:${SEMANA})(?!\\p{L})))`, 'iu'), (_, a) => a + ' '],
-    [/(?<!\p{L})(às |as )(uma|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)(?: horas?)?(?= da (?:manh[ãa]|tarde|noite)(?!\p{L}))/iu, (_, as, n) => as + HORA_ESCRITA[dobrar(n)]],
-    [/(?<!\p{L})(às |as (?=\p{L}+(?: horas?| e meia| em ponto|[,.;]|$)))(uma|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)(?: horas?)?(?!\p{L})/iu, (_, as, n) => as + HORA_ESCRITA[dobrar(n)] + 'h'],
-    [/(?<!\p{L})(?:ao |às |as )?meio[- ]dia( e meia)?(?!\p{L})/iu, (_, meia) => (meia ? 'às 12h30' : 'às 12h')],
-    [/(\d{1,2})(?:h| horas?)? e meia(?!\p{L})/iu, (_, h) => h + 'h30'],
+    [new RegExp(`(?<!\\p{L})(?<!tod[ao] )(?:n[ao] )?(?:pr[óo]xim[ao] )?(${SEMANA}|amanh[ãa]|hoje),? \\(?(?:n[ao] )?(dia \\d{1,2}(?:/\\d{1,2}(?:/\\d{4})?)?|\\d{1,2}/\\d{1,2}(?:/\\d{4})?)(?!\\p{N})\\)?,?`, 'iu'), (t, s, d) => (/^[ah]/i.test(s) && !/^dia/i.test(d) && +entender(d).dia !== +entender(s).dia ? t : d)],
+    [new RegExp(`(?<!\\p{L})(?<!tod[ao] )(?:n[ao] )?(${SEMANA}),? (\\d{1,2})(?=,? (?:[àa]s \\d|das \\d|\\d{1,2}(?:h|:\\d)))`, 'iu'), (t, s, n) => (entender('dia ' + n).dia?.getDay() === qual(s) ? 'dia ' + n : t)],
+    [new RegExp(`(?<![\\p{L}\\p{N}/])((?:dia )?\\d{1,2}/\\d{1,2}(?:/\\d{4})?|dia \\d{1,2}),? \\(?(${SEMANA})(?!\\p{L})\\)?,?${NUMERADAS}`, 'iu'), (t, d, s) => (/^dia/i.test(d) || entender(d).dia?.getDay() === qual(s) ? d : t)],
+    [new RegExp(`(?<!\\p{L})(?<!ser )n?(?:ess|est)[ea] (?=(?:${SEMANA})(?!\\p{L})${NUMERADAS})`, 'iu'), () => ''],
+    [new RegExp(`(?<!\\p{L})(?:para [oa]|pro) (?=dia \\d|\\d{1,2}/\\d|(?:${SEMANA})(?!\\p{L})${NUMERADAS})`, 'iu'), () => 'para '],
+    [new RegExp(`(?<!\\p{L})d(?:as|e) (${NUMERO}|\\d{1,2}) (?:[àa]s|ao|at[ée]) (${NUMERO}|meio[- ]dia)(?!\\p{L}| e )`, 'iu'), (_, a, b) => `das ${HORA_ESCRITA[dobrar(a)] ?? a} às ${HORA_ESCRITA[dobrar(b)] ?? 12}`],
+    [/(?<!\p{L})entre (?:[àa]s )?(\d{1,2}) e (?:[àa]s )?(?=\d{1,2}(?:h|:\d| horas))/iu, (_, a) => `das ${a} às `],
+    [/(?<!\p{L})d(?:as|e) (\d{1,2}) (?:[àa]s|at[ée] [àa]s) (\d{1,2})(h\d{2}|:\d{2})?(?:h(?:rs?|s)?| horas?)?( da (?:manh[ãa]|tarde|noite))?(?![\p{L}\p{N}/:])(?!.* das \d)/iu, (_, a, b, m = '', p = '') => (p && Number(a) < Number(b) ? `às ${a}${p} (até ${b}${m || 'h'})` : `às ${a}h (até ${b}${m || (p ? '' : 'h')}${p})`)],
+    [new RegExp(`(?<!\\p{L})(às|as|à) (${NUMERO}) e (meia|(?:vinte|trinta|quarenta|cinquenta)(?: e cinco)?|cinco|dez|quinze)(?: minutos)?(?!\\p{L}| e )`, 'iu'), (_, as, h, m) => `${as} ${HORA_ESCRITA[dobrar(h)]}h${minutos(m)}`],
+    [/(?<!\p{L})(?<!(?<![\p{L}\p{N}])(?:e|a|à|às|as|das|nas|pelas|umas|de|entre|at[ée]|ou|quase) )(às |as |à (?=uma ))?(uma|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)(?: horas?)?(?= da (?:manh[ãa]|tarde|noite)(?!\p{L}))/iu, (_, as = 'às ', n) => as + HORA_ESCRITA[dobrar(n)]],
+    [/(?<!\p{L})(às (?=\p{L}+(?!\p{L}| (?!(?:horas|[dn][ao]s|aos|pel[ao]s|antes|depois|tod[ao]s|segundas|ter[çc]as|quartas|quintas|sextas|s[áa]bados|domingos|[ôo]nibus|t[êe]nis)(?!\p{L}))\p{L}{3,}s(?!\p{L})))|as (?=\p{L}+(?: horas?| e (?:meia|dez|quinze|vinte|trinta|quarenta|cinquenta)(?!\p{L})| em ponto|[,.;]|$))|à (?=uma(?: hora| e | em ponto|[,.;]|$)))(uma|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)(?: horas?)?(?!\p{L})/iu, (_, as, n) => as + HORA_ESCRITA[dobrar(n)] + 'h'],
+    [/(?<!\p{L})(?<!(?<!\p{L})(?:d[eo]|ao|o|no|pelo|at[ée]|trabalh\p{L}*|folg\p{L}*|tir\p{L}*|peg\p{L}*|por|só|em) )(?:ao |às |as )?meio[- ]dia(?!\p{L}| (?:de(?! (?:segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|hoje|amanh))|por) )/iu, () => 'às 12h'],
+    [/(?<=(?<!\p{L})[àa]s )(\d{1,2})(?:h| horas?)? e meia(?!\p{L})/iu, (_, h) => h + 'h30'],
+    [/(?<![\p{L}\p{N}])(?<!(?<!\p{L})(?:de|por|durante|em|h[áa]|mais|cada) )(?:([6-9]|1\d|2[0-3])h? e meia(?!\p{L}| de )|(\d{1,2})h? e meia(?= da (?:manh[ãa]|tarde|noite)(?!\p{L})|[,.;]|$))/iu, (t, h, k, _, inteira) => (h && DURACAO.test(inteira) ? t : (h ?? k) + 'h30')],
+    [/(?<=(?<!\p{L})(?:[àa]s|à) )(\d{1,2})(?:h| horas?)? e ((?:vinte|trinta|quarenta|cinquenta)(?: e cinco)?|cinco|dez|quinze|[0-5]\d)(?: min(?:utos)?)?(?![\p{L}\p{N}/:])/iu, (_, h, m) => h + 'h' + minutos(m)],
     [/(\d{1,2}:\d{2}) ?(?:h(?:rs?|s)?|horas)(?!\p{L})/iu, (_, h) => h],
     [/(\d{1,2}h\d{2}) ?min(?:utos)?(?!\p{L})/iu, (_, h) => h],
-    [/(?<=(?<!\p{L})[àa]s \d{1,2}) h(?!\p{L})/iu, () => 'h'],
+    [/(?<=(?<!\p{L})[àa]s \d{1,2}) h(?:rs?|s)?(?!\p{L})/iu, () => 'h'],
+    [/(?<![\p{L}\p{N}/:,.])(?<!(?<![\p{L}\p{N}])(?:de|das?|por|durante|em|a|h[áa]|cada|mais|menos|ap[óo]s|at[ée]|[àa]s|pelas) )(1[3-9]|2[0-3]) h(?:oras|rs?|s)?(?!\p{L}| (?:de(?! segunda a sexta)|por|e)(?!\p{L}))/iu, horaMarcada],
+    [/(?<=(?:(?:segunda|ter[çc]a|quarta|quinta|sexta|feira|s[áa]bado|domingo)s?|amanh[ãa]|hoje|dia \d{1,2}|\d\/\d{1,2}),? )([6-9]|1[0-2]) h(?:oras|rs?|s)?(?!\p{L}| (?:de|por|e)(?!\p{L}))/iu, horaMarcada],
+    [/(?<!\p{L})(?:[àa]|de) (tarde|noite),? ([àa]s) (\d{1,2})(?:h|(h\d{2}|:\d{2})| horas?)?(?![\p{L}\p{N}:/]| (?:e|da) )/iu, (t, p, as, h, m = '') => (h >= 1 && h < 12 ? `${as} ${h}${m} da ${p}` : t)],
+    [/(?<!\p{L})(à|às) ([1-4])(?:h|(h\d{2}|:\d{2})| horas?)?(?![\p{L}\p{N}:/]| (?:e|da) )/iu, (t, as, h, m = '', _, inteira) => (/(?<!a)manh[ãa]|acord|levant|despert|madrug|v[ôo]o|embar|viag|viaj|aeroporto|rodovi|[ôo]nibus|sair|sa[íi]da|estrada|pesc|rem[ée]dio|tomar|antibi|comprimid|insulina|col[íi]rio|dormir|mam[ae]|fralda|balada|vig[íi]lia|plant[ãa]o/iu.test(inteira) ? t : `${as} ${h}${m} da tarde`)],
+    [new RegExp(`(?<=^(?:(?:hoje|amanh[ãa]|${SEMANA}),? )?(?:jantar|janta|ceia|happy hour|balada)(?!\\p{L}).*)([àa]s) ([6-9]|1[01])(?:h|(h\\d{2}|:\\d{2})| horas?)?(?![\\p{L}\\p{N}:/]| (?:e|da) )`, 'iu'), (_, as, h, m = '') => `${as} ${h}${m} da ${h < 7 ? 'tarde' : 'noite'}`],
 ];
-const UM_DIA = '(?:(?:segunda|ter[çc]a|quarta|quinta|sexta)s?(?:[- ]feiras?)?|s[áa]bados?|domingos?)', LISTA = new RegExp(`(?<!\\p{L})(?:(?:tod[ao]|n[ao]) )?${UM_DIA}(?:(?:, e|,| e) (?:(?:tod[ao]|n[ao]) )?${UM_DIA}(?!\\p{L}))+${NUMERADAS}`, 'iu');
+const UM_DIA = '(?:(?:segunda|ter[çc]a|quarta|quinta|sexta)s?(?:[- ]feiras?)?|s[áa]bados?|domingos?)', LISTA = new RegExp(`(?<!\\p{L})(?<!(?<!\\p{L})(?:entre|o|pro|ao|do|seu|com) )(?:(?:tod[ao]|n[ao]) )?${UM_DIA}(?:(?:, e|,| e|(?<!s)) (?:(?:tod[ao]|n[ao]) )?${UM_DIA}(?!\\p{L}))+(?! do m[êe]s)${NUMERADAS}`, 'iu');
 const retrato = (t) => [t.titulo, t.dia?.getTime(), t.hora?.getTime(), t.noite, t.prazo?.getTime(), t.projeto, t.repete].join('|');
+const SOBRA = new RegExp(`(?<![\\p{L}\\p{N}/])(?:(?:${SEMANA}|seg|qua|qui|sex|s[áa]b|dom)(?!\\p{L})${NUMERADAS}|(?:amanh[ãa]|hoje)(?!\\p{L})|dia \\d|\\d{1,2}/\\d)|(?<!\\p{L})(?:do|das|at[ée](?: o)?|ter)$`, 'iu');
+const SOBRA_HORA = new RegExp(`(?<!\\p{L})das (?:\\d|${NUMERO})|(?<=\\p{L}) e (?:\\d\\d|cinco|dez|quinze|vinte|trinta|quarenta|cinquenta)(?=$|[,.;])`, 'iu');
+const tem = (t, ...tipos) => t.trechos.some((x) => tipos.includes(x.tipo));
+const melhora = (nova, velha) => { const a = entender(velha), l = entender(nova); return (l.dia || l.prazo) && !SOBRA.test(l.titulo) && !(l.hora && SOBRA_HORA.test(l.titulo)) && !(tem(a, 'dia') && !tem(l, 'dia', 'prazo', 'repete')) && !(a.hora && !l.hora) && retrato(l) !== retrato(a); };
 function sugerir(texto) {
-    const maiuscula = (s) => (/^\p{Lu}/u.test(texto) ? frase(s) : s), novo = maiuscula(TROCAS.reduce((s, [de, para]) => s.replace(de, para), texto)), lista = novo.match(LISTA);
+    const trocar = (s) => TROCAS.reduce((x, [de, para]) => x.replace(de, para), s), maiuscula = (s) => (/^\p{Lu}/u.test(texto) ? frase(s) : s), novo = maiuscula(trocar(trocar(texto))), lista = novo.match(LISTA);
     if (lista) {
         const sempre = /tod[ao] |[ao]s(?!\p{L})/iu.test(lista[0]), dias = [...new Set(lista[0].match(new RegExp(UM_DIA, 'giu')).map(qual))];
+        const cada = dias.map((d) => maiuscula(novo.slice(0, lista.index) + (sempre ? todo(NOMES[d]) : NOMES[d]) + novo.slice(lista.index + lista[0].length)));
         if (dias.length > 1)
-            return dias.map((d) => maiuscula(novo.slice(0, lista.index) + (sempre ? todo(NOMES[d]) : NOMES[d]) + novo.slice(lista.index + lista[0].length)));
+            return cada.every((x) => melhora(x, texto)) ? cada : null;
     }
-    const lida = entender(novo);
-    return novo !== texto && (lida.dia || lida.prazo) && retrato(lida) !== retrato(entender(texto)) ? [novo] : null;
+    return novo !== texto && melhora(novo, texto) ? [novo] : null;
 }
 const bolo = entender('Buscar o bolo sábado às 15h');
 {
@@ -332,7 +367,9 @@ mostrarDia(bolo);
 }
 {
     const nova = $('#nova'), campo = $('#campo'), area = $('#nova-leitura'), voz = $('#nova-voz');
-    let t = null, inteiro = false, dela = false, escrevendo = 0, avisada = null, bloco = null, calar;
+    let t = null, inteiro = false, dela = false, escrevendo = 0, avisada = null, bloco = null, calar, pendente = null, cara = '', chave = '';
+    const concluir = () => { escrevendo++; if (pendente === null)
+        return false; campo.value = pendente; pendente = null; crescer(); return true; };
     const crescer = () => { if (CSS.supports('field-sizing', 'content'))
         return; campo.style.height = 'auto'; campo.style.height = campo.scrollHeight + 'px'; };
     const vista = window.visualViewport, noIphone = CSS.supports('-webkit-touch-callout', 'none'), teto = noIphone ? 12 : 62;
@@ -348,7 +385,10 @@ mostrarDia(bolo);
     const sugestao = (certas) => {
         const varias = certas.length > 1, usar = no('button', '', varias ? 'Usar a primeira' : 'Usar esta frase');
         usar.type = 'button';
-        usar.addEventListener('click', async () => { const x = await escrever((sugerir(entender(campo.value).fonte) ?? certas)[0]); if (x)
+        const nasceu = performance.now();
+        usar.addEventListener('click', async (e) => { if (e.detail && e.timeStamp - nasceu < 400)
+            return; if (!e.detail)
+            $('.adicionar').focus({ preventScroll: true }); const x = await escrever((sugerir(entender(campo.value).fonte) ?? certas)[0]); if (x)
             dizer(x); });
         return no('div', 'troca', varias ? 'Cada tarefa tem um dia só. Escreva uma para cada dia:' : 'Nesta versão, o app entende melhor assim:', ...certas.map((c) => no('b', '', '«' + c + '»')), usar);
     };
@@ -357,29 +397,43 @@ mostrarDia(bolo);
         inteiro &&= !!t.fonte;
         const vale = inteiro ? { ...entender(''), titulo: t.fonte, repete: 'nunca' } : t, v = etiquetas(vale);
         const nome = no('p', 'lido-nome', icone('circulo'), no('span', '', vale.titulo || (t.fonte ? 'Falta dizer o quê' : 'Escreva do jeito que você fala')));
-        const linha = no('p', 'etiquetas', ...(v.length ? v.map(pastilha) : [Object.assign(pastilha(['caixa', t.fonte ? 'Sem dia. Fica na Entrada' : 'O dia e a hora aparecem aqui', 'sem']), {})]));
+        const linha = no('p', 'etiquetas', ...(v.length ? v.map(pastilha) : [Object.assign(pastilha(['caixa', t.fonte ? 'Sem dia' : 'O dia e a hora aparecem aqui', 'sem']), {})]));
         if (!v.length)
             linha.firstChild.classList.add('sem-dia');
         const leu = etiquetas(t).length > 0 && t.titulo, botao = no('button', 'elo', inteiro ? 'Interpretar data e projeto' : 'Manter o texto inteiro');
         botao.type = 'button';
-        botao.addEventListener('click', () => { inteiro = !inteiro; mostrar(); $('.elo', area)?.focus({ preventScroll: true }); });
+        botao.addEventListener('click', () => { concluir(); inteiro = !inteiro; clearTimeout(calar); dizer(mostrar()); $('.elo', area)?.focus({ preventScroll: true }); });
         if (parada || !t.fonte) {
-            const certas = inteiro ? null : sugerir(t.fonte);
-            bloco = certas && sugestao(certas);
+            const certas = inteiro ? null : sugerir(t.fonte), k = certas?.join('|') ?? '';
+            if (!bloco || k !== chave) {
+                chave = k;
+                bloco = certas && sugestao(certas);
+            }
         }
+        bloco?.classList.remove('chamar');
+        const c = JSON.stringify([inteiro, vale.titulo, !!t.fonte, v, bloco ? chave : '']);
+        if (c === cara && !area.classList.contains('guardada')) {
+            if (parada)
+                revelar();
+            return vale;
+        }
+        cara = c;
         area.className = 'nova-leitura';
         area.replaceChildren(...(bloco ? [bloco, no('p', 'ele-le', 'Do jeito que está, ele lê:')] : []), nome, linha, ...(leu || bloco || inteiro ? [botao] : []));
         if (parada)
             revelar();
         return vale;
     };
-    const dizer = (vale) => { const troca = $('.troca b', area); voz.textContent = vale.titulo ? vale.titulo + '. ' + (etiquetas(vale).map(([, x]) => x).join(', ') || 'Sem dia. Fica na Entrada') + '.' + (troca ? ' O app entende melhor assim: ' + troca.textContent : '') : ''; };
+    const frases = () => $$('.troca b', area).map((b) => b.textContent).join(' e ');
+    const dizer = (vale) => { const melhor = frases(); voz.textContent = vale.titulo ? vale.titulo + '. ' + (etiquetas(vale).map(([, x]) => x).join(', ') || 'Sem dia') + '.' + (melhor ? ' O app entende melhor assim: ' + melhor : '') : ''; };
     const escrever = async (texto) => {
         const vez = ++escrevendo;
+        pendente = texto;
         inteiro = false;
         bloco = null;
         clearTimeout(calar);
         if (calmo) {
+            pendente = null;
             campo.value = texto;
             crescer();
             return mostrar();
@@ -392,16 +446,20 @@ mostrarDia(bolo);
             mostrar(false);
             await espera(texto[i - 1] === ' ' ? 60 : 30);
         }
+        if (vez !== escrevendo)
+            return null;
+        pendente = null;
         return mostrar();
     };
-    campo.addEventListener('focus', () => { escrevendo++; if (!dela) {
+    campo.addEventListener('focus', () => { if (concluir() && dela)
+        dizer(mostrar()); if (!dela) {
         dela = true;
         campo.value = '';
         inteiro = false;
         crescer();
         mostrar();
     } });
-    campo.addEventListener('input', () => { dela = true; if (/\n/.test(campo.value))
+    campo.addEventListener('input', () => { dela = true; escrevendo++; pendente = null; if (/\n/.test(campo.value))
         campo.value = campo.value.replace(/\s*\n\s*/g, ' '); crescer(); mostrar(false); clearTimeout(calar); calar = setTimeout(() => dizer(mostrar()), 600); });
     campo.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
@@ -409,10 +467,21 @@ mostrarDia(bolo);
     } });
     $$('.exemplos button').forEach((b) => b.addEventListener('click', async () => { dela = true; const vale = await escrever(b.dataset.frase); if (vale)
         dizer(vale); }));
-    const desfazer = () => { mostrarDia(bolo); $('[data-v=ultima]').textContent = '«Buscar o bolo»'; $('[data-v=segredo]').textContent = 'Esta página não usa cookie nem medição de visitas.'; };
+    let atual = null;
+    const pintar = (v) => { atual = v; if (v?.dia)
+        mostrarDia(v, true);
+    else
+        mostrarDia(bolo); $('[data-v=ultima]').textContent = `«${v ? v.titulo : 'Buscar o bolo'}»`; $('[data-v=segredo]').textContent = 'Esta página não usa cookie nem medição de visitas' + (v ? ', e o que você escreveu lá em cima não saiu daqui.' : '.'); };
+    let toque = -1e4;
     nova.addEventListener('submit', (e) => {
+        const cedo = e.timeStamp - toque < 600;
+        toque = e.timeStamp;
+        if (cedo) {
+            e.preventDefault();
+            return;
+        }
         e.preventDefault();
-        escrevendo++;
+        concluir();
         clearTimeout(calar);
         const vale = mostrar();
         if (!vale.titulo) {
@@ -424,10 +493,10 @@ mostrarDia(bolo);
             avisada = t.fonte;
             bloco.classList.add('chamar');
             $('button', bloco).focus({ preventScroll: true });
-            voz.textContent = 'O app entende melhor a frase sugerida. Use essa frase, mantenha o texto inteiro ou toque em Adicionar de novo.';
+            voz.textContent = 'O app entende melhor assim: ' + frases() + '. Use essa frase, mantenha o texto inteiro ou toque em Adicionar de novo.';
             return;
         }
-        const escrita = campo.value, eraInteiro = inteiro;
+        const escrita = campo.value, eraInteiro = inteiro, anterior = atual;
         dela = true;
         campo.blur();
         campo.value = '';
@@ -435,26 +504,28 @@ mostrarDia(bolo);
         bloco = null;
         crescer();
         const quando = [vale.dia && (['Hoje', 'Amanhã'].includes(nomeDoDia(vale.dia)) ? nomeDoDia(vale.dia).toLowerCase() : diaLongo(vale.dia).toLowerCase()), vale.hora && 'às ' + relogio(vale.hora)].filter(Boolean).join(', ');
-        const onde = vale.dia ? `«${vale.titulo}» ficou para ${quando}.` : vale.prazo ? `«${vale.titulo}» ficou na Entrada, com prazo: ${amigavel(vale.prazo).toLowerCase()}. No dia do prazo, aparece em Hoje.` : `«${vale.titulo}» ficou na Entrada, até você escolher um dia.`;
+        const onde = vale.dia ? `«${vale.titulo}» ficou para ${quando}.` : vale.prazo ? `«${vale.titulo}» tem prazo: ${amigavel(vale.prazo).toLowerCase().replace(/\.$/, '')}. Escrita na Entrada do app, aparece em Hoje no dia do prazo.` : `«${vale.titulo}» está sem dia. Escrita na Entrada do app, espera você escolher um.`;
         const volta = no('button', 'elo', 'Desfazer');
         volta.type = 'button';
-        volta.addEventListener('click', () => { desfazer(); campo.value = escrita; inteiro = eraInteiro; crescer(); mostrar(); campo.focus(); });
+        volta.addEventListener('click', () => { pintar(anterior); campo.value = escrita; inteiro = eraInteiro; crescer(); dizer(mostrar()); campo.focus(); });
         const links = no('div', '', volta);
+        pintar(vale);
         if (vale.dia) {
-            mostrarDia(vale, true);
             const a = no('a', 'elo', 'Ver no dia, com as agendas');
             a.href = '#dia-de-exemplo';
             links.prepend(a);
         }
-        else
-            mostrarDia(bolo);
         const aviso = vale.hora ? [no('p', '', 'Quer que o iPhone avise? No app, ligue «Avisar na hora».')] : [];
         area.className = 'nova-leitura guardada';
         area.replaceChildren(no('strong', '', icone('feito'), 'Tarefa adicionada'), no('p', '', onde), ...aviso, links);
         voz.textContent = 'Tarefa adicionada. ' + onde;
-        $('[data-v=ultima]').textContent = `«${vale.titulo}»`;
-        $('[data-v=segredo]').textContent = 'Esta página não usa cookie nem medição de visitas, e o que você escreveu lá em cima não saiu daqui.';
     });
+    if (campo.value !== campo.defaultValue)
+        dela = true;
+    else if (document.activeElement === campo) {
+        dela = true;
+        campo.value = '';
+    }
     mostrar();
     crescer();
     const travar = () => { if (dela)
@@ -463,6 +534,7 @@ mostrarDia(bolo);
     let larg = innerWidth;
     addEventListener('resize', () => { if (innerWidth !== larg) {
         larg = innerWidth;
+        crescer();
         if (dela)
             area.style.minHeight = '';
         else
@@ -470,7 +542,13 @@ mostrarDia(bolo);
     } });
     aoVer(nova, () => { if (!dela && !calmo)
         escrever('Natação toda terça às 14h'); }, 0.7);
-    campo.addEventListener('focus', () => { if (innerWidth < 900)
+    let fora = false;
+    addEventListener('blur', () => { fora = document.activeElement === campo; });
+    campo.addEventListener('pointerdown', () => { fora = false; });
+    campo.addEventListener('focus', () => { if (fora) {
+        fora = false;
+        return;
+    } if (innerWidth < 900)
         setTimeout(() => { if (document.activeElement === campo)
             rolar(naPagina(nova) - teto); }, 320); });
     if (noIphone)
